@@ -1,0 +1,331 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountRole {
+  OWNER
+}
+
+enum OnboardingStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  DISMISSED
+}
+
+enum OnboardingStep {
+  BUSINESS
+  PREFERENCES
+  STORE
+  PRODUCTS
+  PAYMENTS
+  DELIVERY
+  TEAM
+  REVIEW
+}
+
+enum OnboardingStepStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum OperatingMode {
+  ONLINE_ONLY
+  PHYSICAL_ONLY
+  BOTH
+}
+
+enum OfferingType {
+  PRODUCTS
+  SERVICES
+  BOTH
+}
+
+enum ProductSetupMethod {
+  MANUAL
+  CSV
+  PLATFORM
+  SKIPPED
+}
+
+enum ProductSource {
+  MANUAL
+  CSV
+  PLATFORM
+}
+
+enum PaymentMethodType {
+  PROVIDER
+  CASH_ON_DELIVERY
+  MANUAL
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  CANCELED
+}
+
+enum ChecklistKey {
+  ADD_PRODUCTS
+  CONFIGURE_PAYMENTS
+  CONFIGURE_DELIVERY
+  CUSTOMIZE_STOREFRONT
+  CONNECT_CUSTOM_DOMAIN
+  CONFIGURE_TAXES
+  INVITE_TEAM_MEMBERS
+  PLACE_TEST_ORDER
+  PUBLISH_STORE
+}
+
+enum ChecklistStatus {
+  PENDING
+  COMPLETED
+  DISMISSED
+}
+
+model User {
+  id           String            @id @default(cuid())
+  email        String            @unique
+  passwordHash String
+  name         String
+  role         AccountRole       @default(OWNER)
+  onboarding   OnboardingSession?
+  ownedStores  Store[]           @relation("StoreOwner")
+  memberships  StoreMembership[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+}
+
+model OnboardingSession {
+  id                    String                 @id @default(cuid())
+  ownerId               String                 @unique
+  owner                 User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  status                OnboardingStatus       @default(NOT_STARTED)
+  currentStep           OnboardingStep         @default(BUSINESS)
+  businessName          String?
+  industry              String?
+  businessEmail         String?
+  businessPhone         String?
+  country               String?
+  currency              String?
+  timeZone              String?
+  operatingMode         OperatingMode?
+  offeringType          OfferingType?
+  estimatedProductCount Int?
+  sellingChannels       String[]               @default([])
+  existingStoreUrl      String?
+  primaryGoal           String?
+  storeSlug             String?
+  storeTheme            String?
+  logoUrl               String?
+  brandColor            String?
+  storeDescription      String?
+  productSetupMethod    ProductSetupMethod?
+  productImportSource   String?
+  productImportUrl      String?
+  shippingOrigin        String?
+  supportedDeliveryAreas String[]              @default([])
+  standardDeliveryCharge Decimal?              @db.Decimal(12, 2)
+  freeDeliveryThreshold Decimal?               @db.Decimal(12, 2)
+  localPickup           Boolean                @default(false)
+  estimatedDeliveryTime String?
+  deliveryRequired      Boolean                @default(true)
+  selectedPlanKey       String                 @default("trial")
+  completedAt           DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  steps                 Json                   @default("[]")
+  productDrafts         Json                   @default("[]")
+  paymentDrafts         Json                   @default("[]")
+  invitations           Json                   @default("[]")
+  store                 Store?
+}
+
+model Store {
+  id                  String              @id @default(cuid())
+  onboardingSessionId String              @unique
+  onboardingSession   OnboardingSession   @relation(fields: [onboardingSessionId], references: [id], onDelete: Restrict)
+  ownerId             String
+  owner               User                @relation("StoreOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  name                String
+  slug                String              @unique
+  industry            String
+  businessEmail       String
+  businessPhone       String
+  country             String
+  currency            String
+  timeZone            String
+  operatingMode       OperatingMode
+  offeringType        OfferingType
+  estimatedProductCount Int
+  sellingChannels     String[]            @default([])
+  existingStoreUrl    String?
+  primaryGoal         String
+  theme               String              @default("default")
+  logoUrl             String?
+  brandColor          String?
+  description         String?
+  deliveryRequired    Boolean             @default(true)
+  customDomain        String?
+  domainDeferred      Boolean             @default(false)
+  taxesReviewed       Boolean             @default(false)
+  publishedAt         DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  roles               StoreRole[]
+  memberships         StoreMembership[]
+  products            Product[]
+  paymentMethods      PaymentMethod[]
+  deliveryMethod      DeliveryMethod?
+  invitations         TeamInvitation[]
+  subscription        Subscription?
+  checklist           ChecklistProgress[]
+  testOrder           TestOrder?
+
+  @@index([ownerId])
+}
+
+model StoreRole {
+  id          String            @id @default(cuid())
+  storeId     String
+  store       Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  key         String
+  name        String
+  permissions String[]          @default([])
+  memberships StoreMembership[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([storeId, key])
+}
+
+model StoreMembership {
+  id        String    @id @default(cuid())
+  storeId   String
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId    String
+  role      StoreRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([storeId, userId])
+  @@index([userId])
+}
+
+model Product {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  source    ProductSource
+  sourceKey String?
+  name      String
+  price     Decimal  @db.Decimal(12, 2)
+  currency  String
+  category  String?
+  inventory Int      @default(0)
+  imageUrl  String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([storeId, source, sourceKey])
+  @@index([storeId, active])
+}
+
+model PaymentMethod {
+  id               String            @id @default(cuid())
+  storeId          String
+  store            Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  key              String
+  type             PaymentMethodType
+  providerKey      String?
+  accountReference String?
+  enabled          Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([storeId, key])
+  @@index([storeId, enabled])
+}
+
+model DeliveryMethod {
+  id                    String   @id @default(cuid())
+  storeId               String   @unique
+  store                 Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  shippingOrigin        String
+  supportedDeliveryAreas String[] @default([])
+  standardDeliveryCharge Decimal @db.Decimal(12, 2)
+  freeDeliveryThreshold Decimal? @db.Decimal(12, 2)
+  localPickup           Boolean  @default(false)
+  estimatedDeliveryTime String
+  enabled               Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model TeamInvitation {
+  id        String           @id @default(cuid())
+  storeId   String
+  store     Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  email     String
+  roleKey   String
+  message   String?
+  status    InvitationStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([storeId, email])
+  @@index([storeId, status])
+}
+
+model Subscription {
+  id          String             @id @default(cuid())
+  storeId     String             @unique
+  store       Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  planKey     String
+  status      SubscriptionStatus @default(TRIALING)
+  trialEndsAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+}
+
+model TestOrder {
+  id          String   @id @default(cuid())
+  storeId     String   @unique
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  total       Decimal  @default(0) @db.Decimal(12, 2)
+  currency    String
+  completedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ChecklistProgress {
+  id          String          @id @default(cuid())
+  storeId     String
+  store       Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  key         ChecklistKey
+  status      ChecklistStatus @default(PENDING)
+  completedAt DateTime?
+  dismissedAt DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([storeId, key])
+  @@index([storeId, status])
+}

@@ -1,0 +1,12 @@
+info:
+  name: Complete test order
+  type: http
+  seq: 2
+http:
+  method: POST
+  url: '{{baseUrl}}/stores/{{storeId}}/dashboard/test-order'
+  auth:
+    type: bearer
+    token: '{{token}}'
+settings:
+  encodeUrl: true

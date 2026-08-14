@@ -1,0 +1,19 @@
+info:
+  name: Complete onboarding
+  type: http
+  seq: 4
+http:
+  method: POST
+  url: '{{baseUrl}}/onboarding/complete'
+  auth:
+    type: bearer
+    token: '{{token}}'
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {}
+settings:
+  encodeUrl: true

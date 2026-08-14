@@ -1,0 +1,11 @@
+name: local
+variables:
+  - name: baseUrl
+    value: http://localhost:5000/api/v1
+  - name: token
+    secret: true
+    value: ''
+  - name: storeId
+    value: ''
+  - name: storeSlug
+    value: ''

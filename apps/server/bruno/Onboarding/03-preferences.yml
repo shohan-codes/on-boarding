@@ -1,0 +1,26 @@
+info:
+  name: Save preferences
+  type: http
+  seq: 3
+http:
+  method: PATCH
+  url: '{{baseUrl}}/onboarding/preferences'
+  auth:
+    type: bearer
+    token: '{{token}}'
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "complete": true,
+        "operatingMode": "ONLINE_ONLY",
+        "offeringType": "PRODUCTS",
+        "estimatedProductCount": 10,
+        "sellingChannels": ["social"],
+        "primaryGoal": "Launch the online store"
+      }
+settings:
+  encodeUrl: true

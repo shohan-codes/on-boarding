@@ -1,0 +1,25 @@
+info:
+  name: Login owner
+  type: http
+  seq: 2
+http:
+  method: POST
+  url: '{{baseUrl}}/auth/login'
+  auth: none
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "email": "owner@example.com",
+        "password": "change-me-123"
+      }
+settings:
+  encodeUrl: true
+runtime:
+  assertions:
+    - expression: res.status
+      operator: is
+      value: 200

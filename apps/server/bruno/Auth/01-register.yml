@@ -1,0 +1,26 @@
+info:
+  name: Register owner
+  type: http
+  seq: 1
+http:
+  method: POST
+  url: '{{baseUrl}}/auth/register'
+  auth: none
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Example Owner",
+        "email": "owner@example.com",
+        "password": "change-me-123"
+      }
+settings:
+  encodeUrl: true
+runtime:
+  assertions:
+    - expression: res.status
+      operator: in
+      value: 200,201

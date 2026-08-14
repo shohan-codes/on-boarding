@@ -1,0 +1,9 @@
+info:
+  name: Commerce Onboarding API
+  version: 1.0.0
+  description: API collection for auth, onboarding, dashboard readiness, media, and public storefront checks.
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
