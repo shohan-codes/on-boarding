@@ -1,37 +1,127 @@
-# Commerce onboarding API
+# `server`
 
-NestJS + Prisma/PostgreSQL backend for the guided SaaS ecommerce onboarding flow.
+NestJS + Prisma/PostgreSQL backend for authentication, resumable ecommerce onboarding, store launch readiness, media uploads, and published storefront reads.
+
+## Responsibilities
+
+The server is the product-domain and API-contract source of truth. It owns:
+
+- NestJS controllers/DTOs/services;
+- authentication and authorization rules;
+- onboarding state transitions and finalization;
+- store/dashboard readiness rules;
+- Prisma schema, migrations, and generated client;
+- Swagger/OpenAPI metadata consumed by `@workspace/api`.
+
+Generic NestJS infrastructure is imported from `@workspace/nestjs` rather than duplicated here.
+
+## Request pipeline
+
+```mermaid
+flowchart LR
+    HTTP[HTTP request] --> Logger[RequestLoggerMiddleware]
+    Logger --> Throttle[ThrottlerGuard]
+    Throttle --> Auth[JwtAuthGuard]
+    Auth --> Roles[RolesGuard]
+    Roles --> Validate[ApiValidationPipe]
+    Validate --> Controller[Feature controller]
+    Controller --> Service[Feature service]
+    Service --> Prisma[Prisma Client]
+    Prisma --> DB[(PostgreSQL)]
+    Service --> Envelope[ResponseEnvelopeInterceptor]
+    Envelope --> HTTP2[HTTP response]
+```
+
+Shared guards/pipes/interceptors/Prisma lifecycle helpers come from `@workspace/nestjs`; domain services stay in this app.
 
 ## Feature modules
 
-- `auth`: owner registration/login and JWT sessions
-- `onboarding`: resumable eight-step onboarding state, product/payment/delivery/team drafts, optional-step skip, CSV import, and idempotent finalization
-- `dashboard`: owner-scoped launch-readiness checklist, successful test-order action, and publish action
-- `media`: authenticated image upload plus public image reads
-- `storefront`: public read-only endpoint for published stores
-- `common`: shared auth, decorators, filters, guards, response envelope, middleware, Swagger helpers, DTOs, and utilities
-- `prisma`: database lifecycle and test mocks
+- `auth` — owner registration/login and JWT sessions.
+- `onboarding` — eight-step resumable onboarding, optional-step skip, CSV import, draft state, and idempotent finalization.
+- `dashboard` — owner-scoped launch checklist, successful test-order action, and publish action.
+- `media` — authenticated local image upload plus public image reads.
+- `storefront` — public read-only published-store endpoint.
+- root app module — global config, throttling, shared auth/roles/validation/envelope pipeline, Prisma registration, and request logging.
 
-## Important guarantees
+## Persistence
 
-- onboarding records are resolved from the authenticated owner, never a client-supplied owner/store identity;
-- Business and Preferences are required and later onboarding steps cannot bypass them;
-- optional steps keep explicit `COMPLETED`/`SKIPPED` status;
-- finalization is one database transaction and `Store.onboardingSessionId` is unique; concurrent unique-conflict retries resolve to the already-created store;
-- created stores include initial roles, owner membership, trial subscription, and launch checklist rows;
-- post-onboarding edits update the existing store and preserve overall `COMPLETED` onboarding status;
-- public storefront data is unavailable until `publishedAt` is set, and publishing requires a successful readiness test order.
+- Prisma schema: `prisma/schema.prisma`
+- Migrations: `prisma/migrations/`
+- Seed: `prisma/seed.ts`
 
-## Local setup
+Onboarding draft collections are stored as JSON on `OnboardingSession`. Completion validates that session and materializes the normalized `Store` graph in one transaction. See [`../../docs/database-schema.md`](../../docs/database-schema.md).
+
+Important guarantees:
+
+- onboarding is resolved from the authenticated owner, never from client-supplied ownership identity;
+- Business and Preferences are required before later steps can complete;
+- optional steps retain explicit `COMPLETED`/`SKIPPED` state;
+- `Store.onboardingSessionId` is unique, making completion idempotent and safe against concurrent duplicate creation;
+- initial store roles, owner membership, subscription, and launch checklist are created with the store;
+- post-onboarding settings update the existing store without reopening onboarding;
+- public storefront data is gated by `publishedAt`, and publishing requires readiness/test-order rules.
+
+## Environment
+
+Copy `.env.example` to `.env`.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string. |
+| `PORT` | HTTP port, default `5000`. |
+| `CORS_ORIGIN` | Allowed web origin, default `http://localhost:3000`. |
+| `JWT_SECRET` | JWT signing secret used by `AuthSupportModule`. |
+| `API_TITLE` / `API_DESCRIPTION` / `API_VERSION` | Optional Swagger metadata. |
+| `TRIAL_DAYS` | Optional trial duration; empty means no configured end date. |
+| `UPLOAD_DIR` | Local image storage path. |
+
+## Commands
+
+Run from the repository root:
 
 ```bash
-cp .env.example .env
-pnpm prisma:generate
-pnpm prisma:migrate
-pnpm dev
+pnpm --filter server dev
+pnpm --filter server build
+pnpm --filter server typecheck
+pnpm --filter server lint
+pnpm --filter server test
+pnpm --filter server test:e2e
 ```
 
-API: `http://localhost:5000/api/v1`  
-Swagger: `http://localhost:5000/api/docs`
+Database commands:
 
-No demo account is seeded. Register through the web app so the real onboarding entry path is exercised.
+```bash
+pnpm --filter server prisma:generate
+pnpm --filter server prisma:migrate
+pnpm --filter server prisma:deploy
+pnpm --filter server prisma:seed
+pnpm --filter server prisma:studio
+pnpm --filter server db:test
+```
+
+OpenAPI:
+
+```bash
+pnpm --filter server openapi:generate
+```
+
+That writes `apps/server/openapi.json`. Root `pnpm api:generate` additionally regenerates `@workspace/api` through the live Swagger JSON endpoint.
+
+## Tests
+
+- service/unit tests live beside server source files;
+- e2e coverage lives under `test/`;
+- Prisma unit tests use `@workspace/nestjs/prisma/testing` mocks rather than a real database;
+- database connectivity can be checked separately with `db:test`.
+
+## Boundaries
+
+Do not:
+
+- import from `apps/web`;
+- move product DTOs/domain rules into `@workspace/nestjs`;
+- query Prisma directly from controllers when the feature service owns the use case;
+- manually maintain a second client contract for the web app;
+- seed hardcoded demo credentials unless the product explicitly requires them.
+
+See [`../../docs/architecture.md`](../../docs/architecture.md), [`../../skills/server-convention.md`](../../skills/server-convention.md), and [`../../skills/nestjs.md`](../../skills/nestjs.md).

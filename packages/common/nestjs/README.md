@@ -1,28 +1,108 @@
-# @workspace/nestjs
+# `@workspace/nestjs`
 
-Cross-project NestJS server infrastructure. Keep application domain rules, generated database clients, feature DTOs, and route-specific business logic in the consuming app.
+Cross-project NestJS infrastructure shared by server applications. It contains framework plumbing and small schema-agnostic utilities, not ecommerce domain behavior.
+
+## Responsibility boundary
+
+```mermaid
+flowchart LR
+    Server[apps/server] --> Shared[@workspace/nestjs]
+    Shared --> Nest[NestJS framework]
+
+    Shared -. no product imports .-> DTO[feature DTOs]
+    Shared -. no generated model imports .-> PrismaModels[generated Prisma models]
+    Shared -. no app imports .-> App[apps/*]
+```
+
+The consuming server supplies app-specific configuration, allowed role values, Prisma client token/factory, DTOs, and domain services.
 
 ## Exports
 
-- `@workspace/nestjs/auth` — configurable global JWT support module; consumers provide JWT options and optional allowed role values
-- `@workspace/nestjs/decorators` — `CurrentUser`, `Public`, `Roles`, `SkipEnvelope`
-- `@workspace/nestjs/filters` — standard HTTP exception envelope filter
-- `@workspace/nestjs/guards` — JWT authentication and metadata-driven role guards
-- `@workspace/nestjs/http` — `ApiRoute`, DTO-shaped `ValidationException`, and shared API application pipeline configuration
-- `@workspace/nestjs/interceptors` — success response envelope
-- `@workspace/nestjs/media` — reusable local image-storage service and upload primitives
-- `@workspace/nestjs/openapi` — deterministic operation IDs and document creation
-- `@workspace/nestjs/pipes` — strict DTO validation pipe
-- `@workspace/nestjs/prisma` — schema-agnostic Prisma lifecycle module, safe Prisma error filter factory, and decimal helpers
-- `@workspace/nestjs/prisma/testing` — typed resettable Prisma deep-mock factory
-- `@workspace/nestjs/security` — password hashing and verification
-- `@workspace/nestjs/types` — generic authenticated principal
-- `@workspace/nestjs/utils` — validation-tree, CSV, date, and slug helpers
+| Export | Purpose |
+| --- | --- |
+| `@workspace/nestjs/auth` | Configurable JWT support module and auth constants. |
+| `@workspace/nestjs/decorators` | `CurrentUser`, `Public`, `Roles`, `SkipEnvelope`. |
+| `@workspace/nestjs/filters` | Standard HTTP exception envelope filter. |
+| `@workspace/nestjs/guards` | JWT authentication and metadata-driven roles guards. |
+| `@workspace/nestjs/http` | `ApiRoute`, validation exception, shared HTTP helpers. |
+| `@workspace/nestjs/interceptors` | Standard success response envelope. |
+| `@workspace/nestjs/media` | Reusable local image-storage primitives/service. |
+| `@workspace/nestjs/middleware` | Request logger middleware. |
+| `@workspace/nestjs/openapi` | OpenAPI document creation and deterministic operation IDs. |
+| `@workspace/nestjs/pipes` | Strict DTO validation pipe. |
+| `@workspace/nestjs/prisma` | Prisma lifecycle registration, safe error-filter factory, decimal/error helpers. |
+| `@workspace/nestjs/prisma/testing` | Resettable typed Prisma deep-mock factory. |
+| `@workspace/nestjs/security` | Password hashing/verification. |
+| `@workspace/nestjs/types` | Generic authenticated principal types. |
+| `@workspace/nestjs/utils` | Validation-tree, CSV, date, and slug/string helpers. |
 
-## Boundary
+## How the server uses it
 
-This package must not import from `apps/*`, generated Prisma models, onboarding/auth feature DTOs, or other product-domain modules. Prisma lifecycle/error infrastructure is generic; the consuming app supplies its generated `PrismaClient` token and datasource-specific factory.
+`apps/server` registers the shared infrastructure once in its root module:
 
-## Runtime build
+```mermaid
+flowchart TD
+    Config[ConfigModule] --> Prisma[PrismaModule.register]
+    Config --> Auth[AuthSupportModule.registerAsync]
+    Prisma --> Pipeline[AppModule]
+    Auth --> Pipeline
+    Pipeline --> Guards[JWT + roles + throttling]
+    Pipeline --> Validation[ApiValidationPipe]
+    Pipeline --> Envelope[ResponseEnvelopeInterceptor]
+    Pipeline --> Features[Product feature modules]
+```
 
-The package exposes source TypeScript for type resolution and compiled `dist` JavaScript for Node runtime. The consuming server builds `@workspace/nestjs` before dev/test/OpenAPI execution; production workspace builds also build dependency packages first.
+Domain controllers/services then import only the small shared pieces they need.
+
+## Prisma boundary
+
+This package intentionally does not depend on a generated Prisma client. The app registers its own client class/token and creation factory. That keeps the package reusable across schemas while still centralizing connection lifecycle and common error handling.
+
+Unit tests can use:
+
+```ts
+import { createPrismaMock } from "@workspace/nestjs/prisma/testing"
+```
+
+## Build and runtime
+
+TypeScript declarations resolve from `src/`, while Node runtime exports resolve from compiled `dist/` JavaScript. Build before executing a consuming server:
+
+```bash
+pnpm --filter @workspace/nestjs build
+```
+
+The server's `shared:build` script already does this for dev/test/OpenAPI commands.
+
+## Quality commands
+
+```bash
+pnpm --filter @workspace/nestjs build
+pnpm --filter @workspace/nestjs typecheck
+pnpm --filter @workspace/nestjs lint
+pnpm --filter @workspace/nestjs test
+pnpm --filter @workspace/nestjs format
+pnpm --filter @workspace/nestjs dev
+```
+
+`lint` currently aliases TypeScript checking. Vitest tests cover non-trivial shared helpers such as Prisma error handling, password utilities, CSV parsing, and local image storage.
+
+## What belongs here
+
+Good candidates:
+
+- framework-level guards/decorators/interceptors/filters;
+- generic validation and OpenAPI helpers;
+- schema-agnostic Prisma lifecycle/error infrastructure;
+- generic security helpers;
+- small reusable parsers/string/date utilities.
+
+Keep in `apps/server` instead:
+
+- onboarding/store/dashboard DTOs;
+- role names or permissions specific to this product;
+- Prisma model-specific queries;
+- route-specific business rules;
+- ecommerce provider integrations.
+
+See [`../../../skills/server-convention.md`](../../../skills/server-convention.md), [`../../../skills/nestjs.md`](../../../skills/nestjs.md), and [`../../../docs/architecture.md`](../../../docs/architecture.md).
